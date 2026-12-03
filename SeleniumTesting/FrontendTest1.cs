@@ -6,28 +6,11 @@ using Xunit;
 
 namespace SeleniumTests
 {
-    // Teine test kasutab esimese testi loodud teenust.
-    [TestCaseOrderer("SeleniumTests.PriorityOrderer", "SeleniumTests")]
     public class ServiceTests
     {
-        private static readonly string ThisRunGuid =
-            Guid.NewGuid().ToString();
-
-        public static string ThisRunServiceName { get; set; } =
-            string.Empty;
-
-        public string[] DataOfService1 { get; set; } = new[]
-        {
-            $"Volvo service {ThisRunGuid}",
-            "100000",
-            "Automobile",
-            "clean volvo car"
-        };
-
         private const string FrontendUrl = "http://localhost:5173/";
 
         [Fact]
-        [Order(1)]
         public void Should_NavigateToCreate_AddService_WithCorrectData()
         {
             // Ülesseade
@@ -35,47 +18,81 @@ namespace SeleniumTests
             var wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
             driver.Navigate().GoToUrl(FrontendUrl);
 
-            wait.Until(d => d.FindElement(By.Id("RL_Services"))).Click();
-            wait.Until(d => d.FindElement(By.Id("createService"))).Click();
+            var serviceData = CreateServiceData();
 
             // Tegevus
-            InputServiceData(driver, wait, DataOfService1);
-            ThisRunServiceName = DataOfService1[0];
-
-            driver.FindElement(By.Id("saveService")).Click();
+            CreateService(driver, wait, serviceData);
 
             // Kontroll
-            var serviceButton = GetServiceButton(ThisRunServiceName);
-
+            var serviceButton = GetServiceButton(serviceData[0]);
             wait.Until(d => d.FindElements(serviceButton).Count > 0);
-            driver.FindElement(serviceButton).Click();
 
-            AssertServiceDetails(driver, wait, DataOfService1);
+            Assert.Equal(
+                serviceData[0],
+                driver.FindElement(serviceButton).Text.Trim());
 
-            // Brauser jäetakse avatuks, et testi tulemust saaks vaadata.
+            // Brauser jäetakse avatuks.
         }
 
         [Fact]
-        [Order(2)]
-        public void Should_NavigateToDetailsOfService_WithPreviouslyCorrectData()
+        public void Should_NavigateToDetailsOfService_WithCorrectData()
         {
             // Ülesseade
             IWebDriver driver = CreateBrowser();
             var wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
             driver.Navigate().GoToUrl(FrontendUrl);
 
+            var serviceData = CreateServiceData();
+
             // Tegevus
-            wait.Until(d => d.FindElement(By.Id("RL_Services"))).Click();
+            CreateService(driver, wait, serviceData);
 
-            var serviceButton = GetServiceButton(ThisRunServiceName);
-
+            var serviceButton = GetServiceButton(serviceData[0]);
             wait.Until(d => d.FindElements(serviceButton).Count > 0);
             driver.FindElement(serviceButton).Click();
 
             // Kontroll
-            AssertServiceDetails(driver, wait, DataOfService1);
+            AssertServiceDetails(driver, wait, serviceData);
 
-            // Brauser jäetakse avatuks, et testi tulemust saaks vaadata.
+            // Brauser jäetakse avatuks.
+        }
+
+        [Fact]
+        public void Should_UpdateCreatedService_WithNewCorrectData()
+        {
+            // Ülesseade
+            IWebDriver driver = CreateBrowser();
+            var wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
+            driver.Navigate().GoToUrl(FrontendUrl);
+
+            var originalData = CreateServiceData();
+            var updatedData = CreateServiceData(
+                "edited Volvo service",
+                "222222",
+                "Automobile",
+                "edited volvo car");
+
+            // Tegevus
+            CreateService(driver, wait, originalData);
+
+            var serviceButton = GetServiceButton(originalData[0]);
+            wait.Until(d => d.FindElements(serviceButton).Count > 0);
+            driver.FindElement(serviceButton).Click();
+
+            wait.Until(d => d.FindElement(By.Id("editService"))).Click();
+
+            // Ootame, kuni olemasoleva teenuse andmed on muutmisvormi laetud.
+            wait.Until(d =>
+                d.FindElement(By.Id("serviceName"))
+                    .GetAttribute("value") == originalData[0]);
+
+            InputServiceData(driver, wait, updatedData);
+            driver.FindElement(By.Id("saveService")).Click();
+
+            // Kontroll
+            AssertServiceDetails(driver, wait, updatedData);
+
+            // Brauser jäetakse avatuks.
         }
 
         private static IWebDriver CreateBrowser()
@@ -85,22 +102,58 @@ namespace SeleniumTests
             return driver;
         }
 
+        private static string[] CreateServiceData(
+            string namePrefix = "Volvo service",
+            string price = "100000",
+            string category = "Automobile",
+            string description = "clean volvo car")
+        {
+            return new[]
+            {
+                $"{namePrefix} {Guid.NewGuid():N}",
+                price,
+                category,
+                description
+            };
+        }
+
+        private static void CreateService(
+            IWebDriver driver,
+            WebDriverWait wait,
+            string[] serviceData)
+        {
+            wait.Until(d => d.FindElement(By.Id("RL_Services"))).Click();
+            wait.Until(d => d.FindElement(By.Id("createService"))).Click();
+
+            InputServiceData(driver, wait, serviceData);
+
+            driver.FindElement(By.Id("saveService")).Click();
+
+            var serviceButton = GetServiceButton(serviceData[0]);
+            wait.Until(d => d.FindElements(serviceButton).Count > 0);
+        }
+
         private static void InputServiceData(
             IWebDriver driver,
             WebDriverWait wait,
-            string[] dataOfService)
+            string[] serviceData)
         {
-            wait.Until(d => d.FindElement(By.Id("serviceName")))
-                .SendKeys(dataOfService[0]);
+            var serviceName = wait.Until(
+                d => d.FindElement(By.Id("serviceName")));
+            serviceName.Clear();
+            serviceName.SendKeys(serviceData[0]);
 
-            driver.FindElement(By.Id("price"))
-                .SendKeys(dataOfService[1]);
+            var price = driver.FindElement(By.Id("price"));
+            price.Clear();
+            price.SendKeys(serviceData[1]);
 
-            driver.FindElement(By.Id("category"))
-                .SendKeys(dataOfService[2]);
+            var category = driver.FindElement(By.Id("category"));
+            category.Clear();
+            category.SendKeys(serviceData[2]);
 
-            driver.FindElement(By.Id("description"))
-                .SendKeys(dataOfService[3]);
+            var description = driver.FindElement(By.Id("description"));
+            description.Clear();
+            description.SendKeys(serviceData[3]);
         }
 
         private static By GetServiceButton(string serviceName)
@@ -112,31 +165,31 @@ namespace SeleniumTests
         private static void AssertServiceDetails(
             IWebDriver driver,
             WebDriverWait wait,
-            string[] dataOfService)
+            string[] serviceData)
         {
             AssertDetail(
                 driver,
                 wait,
                 By.Id("serviceDetailsName"),
-                dataOfService[0]);
+                serviceData[0]);
 
             AssertDetail(
                 driver,
                 wait,
                 By.Id("serviceDetailsDescription"),
-                dataOfService[3]);
+                serviceData[3]);
 
             AssertDetail(
                 driver,
                 wait,
                 By.Id("serviceDetailsPrice"),
-                $"Price: {dataOfService[1]}");
+                $"Price: {serviceData[1]}");
 
             AssertDetail(
                 driver,
                 wait,
                 By.Id("serviceDetailsCategory"),
-                $"Category: {dataOfService[2]}");
+                $"Category: {serviceData[2]}");
         }
 
         private static void AssertDetail(
